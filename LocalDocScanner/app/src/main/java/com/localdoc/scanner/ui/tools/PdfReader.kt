@@ -30,6 +30,11 @@ internal fun PdfReader(file: File, modifier: Modifier = Modifier, initialPage: I
     val focusManager=androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
+    var readingStore by remember(file) {mutableStateOf<com.localdoc.scanner.pdf.PdfReadingStore?>(null)}
+    var restoredPosition by remember(file) {mutableStateOf(com.localdoc.scanner.pdf.PdfReadingPosition(page=initialPage))}
+    var latestPosition by remember(file) {mutableStateOf(restoredPosition)}
+    var navigation by remember {mutableStateOf(false)}
+    var bookmarkRevision by remember {mutableIntStateOf(0)}
     var preparingCopy by remember(file) { mutableStateOf(false) }
     var session by remember(file) { mutableStateOf<PdfReadSession?>(null) }
     var password by remember(file) { mutableStateOf("") }
@@ -58,7 +63,13 @@ internal fun PdfReader(file: File, modifier: Modifier = Modifier, initialPage: I
         error = ""
         var opened: PdfReadSession? = null
         try {
-        val result = withContext(Dispatchers.IO) { runCatching { PdfReadSession.open(file, password).also { opened = it } } }
+        val result = withContext(Dispatchers.IO) { runCatching {
+            val store=com.localdoc.scanner.pdf.PdfReadingStore(context,file)
+            readingStore=store
+            restoredPosition=if(initialPage==0) store.position() else com.localdoc.scanner.pdf.PdfReadingPosition(page=initialPage)
+            page=restoredPosition.page;latestPosition=restoredPosition
+            PdfReadSession.open(file, password).also { opened = it }
+        } }
         result.onSuccess {
             session?.close()
             session = it
@@ -73,6 +84,9 @@ internal fun PdfReader(file: File, modifier: Modifier = Modifier, initialPage: I
         loading = false
         } finally { password = ""; opened?.close() }
     }
+    LaunchedEffect(latestPosition,readingStore) {kotlinx.coroutines.delay(400);withContext(Dispatchers.IO) {readingStore?.save(latestPosition)}}
+    val lastReading by rememberUpdatedState(latestPosition)
+    DisposableEffect(file) {onDispose {readingStore?.save(lastReading)}}
     val latestSession by rememberUpdatedState(session)
     DisposableEffect(file) { onDispose { latestSession?.close() } }
     LaunchedEffect(session, page, showText) {
@@ -133,8 +147,9 @@ internal fun PdfReader(file: File, modifier: Modifier = Modifier, initialPage: I
             }
             val count = session!!.pageCount
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                TextButton(onClick={ pageInput=(page+1).toString(); jumpError=""; jumpOpen=true }) { Text("${page+1} / $count 页") }
+                TextButton(onClick={ pageInput=(page+1).toString(); jumpError=""; jumpOpen=true },modifier=Modifier.weight(1f)) { Text("${page+1} / $count 页") }
                 Spacer(Modifier.weight(1f))
+                IconButton(onClick={navigation=true}) {AppIcon(R.drawable.ic_tool_auto_stories,"目录 / 书签")}
                 IconButton(onClick={ if(searchOpen) closeSearch() else searchOpen=true }) { AppIcon(R.drawable.ic_ui_search,"文内搜索") }
                 Box {
                     IconButton(onClick={ menuOpen=true }) { AppIcon(R.drawable.ic_ui_more,"阅读选项") }
@@ -156,9 +171,10 @@ internal fun PdfReader(file: File, modifier: Modifier = Modifier, initialPage: I
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             if (showText) SelectionContainer(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                 Text(text.ifBlank { "此页没有文字层，可使用文字识别。" }, modifier = Modifier.padding(10.dp))
-            } else PdfContinuousPages(session!!,listState,snapPages,{ page=it },Modifier.fillMaxWidth().weight(1f))
+            } else PdfContinuousPages(session!!,listState,snapPages,{ page=it },Modifier.fillMaxWidth().weight(1f),query,restoredPosition,{latestPosition=it})
         } else Text(if (loading) "正在打开PDF…" else error)
     }
+    if(navigation && session!=null && readingStore!=null) PdfNavigation(session!!,readingStore!!,page,bookmarkRevision,{bookmarkRevision++},{goTo(it);navigation=false},{navigation=false})
     if(jumpOpen) AlertDialog(onDismissRequest={ jumpOpen=false },title={ Text("跳转到页面") },text={
         OutlinedTextField(pageInput,{ pageInput=it.filter(Char::isDigit).take(6); jumpError="" },singleLine=true,label={ Text("1 至 ${session?.pageCount ?: 0}") },
             keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number),

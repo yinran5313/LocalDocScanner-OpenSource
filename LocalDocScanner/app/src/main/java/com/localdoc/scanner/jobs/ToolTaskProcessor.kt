@@ -115,6 +115,8 @@ internal class ToolTaskProcessor(private val context: Context, private val spec:
             FlowOutcome(listOf("压缩前" to "${first.length()}字节", "压缩后" to "${result.length()}字节"), listOf(result))
         }
         "pdf_to_images" -> pdfImages()
+        "workflows" -> workflow()
+        "pdf_text_layer" -> addTextLayer()
         "pdf_text" -> pdfText()
         "pdf_encrypt" -> {
             val secret = password ?: throw ToolPasswordNeeded()
@@ -643,6 +645,68 @@ internal class ToolTaskProcessor(private val context: Context, private val spec:
             copyText = text, failures = failures, ocrReviewTaskId = spec.id,
             ocrReviewKeys = pages.map { "ocr:${inputs.indexOf(File(it.source))}:${it.page}" })
     }
+    private suspend fun workflow():FlowOutcome {
+        val steps=parameter<List<WorkflowStep>>("workflowSteps",emptyList())
+        val kind=if(inputs.all {it.extension.equals("pdf",true)}) com.localdoc.scanner.model.FileKind.PDF else com.localdoc.scanner.model.FileKind.IMAGE
+        WorkflowRules.validate(kind,steps)
+        require(parameter("signatureConsent",false)) {"请核对方案步骤并确认"}
+        var current=inputs;total=steps.size
+        val reviewKeys=mutableListOf<String>()
+        steps.forEachIndexed {index,configuration ->
+            val incoming=current
+            val result=step("workflow:$index:${version(configuration)}","步骤${index+1}/${steps.size}：${WorkflowRules.labels[configuration.toolId]}",{it.files}) {
+                val entry=com.localdoc.scanner.model.TOOL_ENTRIES.first {it.id==configuration.toolId}
+                val parameters=mapOf("filter" to gson.toJson(configuration.filter),"tier" to gson.toJson(configuration.quality),"imageBatchPdf" to "false","signatureConsent" to "true")
+                val batches=if(entry.accept==com.localdoc.scanner.model.FileKind.PDF) incoming.map {listOf(it)} else listOf(incoming)
+                val generated=mutableListOf<File>();val stageReviews=mutableListOf<String>()
+                batches.forEachIndexed {batch,files ->
+                    val child=spec.copy(id="${spec.id}-s$index-b$batch",request=com.localdoc.scanner.ui.ToolRequest(entry,files,files.map {it.name}),parameters=parameters)
+                    val outcome=ToolTaskProcessor(context,child,null) {_,_,label -> progress(completed,total,"步骤${index+1}/${steps.size}：$label")}.also {it.recognizerForTest=recognizerForTest}.run()
+                    require(outcome.failures.isNullOrEmpty()) {"步骤${index+1}未完整完成：${outcome.failures?.joinToString()}"}
+                    generated+=outcome.files
+                    outcome.ocrReviewKeys.forEach {key ->
+                        val childJournal=ToolCheckpoints(ToolTasks.dir(context,child.id),gson)
+                        val receipt=requireNotNull(childJournal.load(key)) {"识别回执缺失，请继续此步骤"}
+                        val reference="ocr:${index*10000+batch}:${key.substringAfterLast(':')}"
+                        journal.save(reference,receipt.payload,receipt.files.map {File(it.path)})
+                        stageReviews+=reference
+                    }
+                }
+                require(generated.isNotEmpty() && generated.all {it.isFile}) {"步骤没有产生可用文件"}
+                FlowOutcome(emptyList(),generated,ocrReviewTaskId=spec.id,ocrReviewKeys=stageReviews)
+            }
+            current=result.files;reviewKeys+=result.ocrReviewKeys
+        }
+        return FlowOutcome(listOf("方案" to parameter("workflowName","常用方案"),"完成步骤" to "${steps.size}/${steps.size}","原件" to "保持不变"),current,ocrReviewTaskId=spec.id,ocrReviewKeys=reviewKeys.distinct())
+    }
+
+    private suspend fun addTextLayer(): FlowOutcome {
+        val selected=PageSelection.parse(parameter("pages",""),PdfTools.pageCount(first))
+        com.localdoc.scanner.pdf.PdfReadSession.open(first).use {
+            require(it.canCreateWorkingCopy) { "此PDF没有修改权限" }
+            require(it.signatureCount==0 || parameter("signatureConsent",false)) { "请先确认签名副本修改提示" }
+        }
+        total=selected.size+1
+        val layers=linkedMapOf<Int,List<OcrTextBox>>();val keys=mutableListOf<String>();var skipped=0
+        val engine=recognizerForTest ?: PaddleOcrEngine(context)
+        try { com.localdoc.scanner.pdf.PdfReadSession.open(first).use { session ->
+            for(index in selected) {
+                val value=step("ocr:0:$index","medium识别第${index+1}页") {
+                    val bitmap=requireNotNull(session.render(index,if(Runtime.getRuntime().maxMemory()<=256L*1024*1024) 1800 else 2600)) { "第${index+1}页无法显示" }
+                    try {val result=engine.recognize(bitmap,true,OcrLanguage.AUTO)
+                        RecognizedPage(first.absolutePath,index,null,result.text,result.boxes)
+                    } finally {bitmap.recycle()}
+                }
+                val missing=com.localdoc.scanner.pdf.PdfTextLayer.uncovered(session.pageSelection(index),value.boxes)
+                if(missing.isEmpty()) skipped++ else { layers[index]=missing;keys+="ocr:0:$index" }
+            }
+        } } finally {withContext(NonCancellable) {engine.close()}}
+        val target=pdfStep("text-layer-v2:${version(layers)}","可复制文字层.pdf") {
+            com.localdoc.scanner.pdf.PdfTextLayer.append(context,first,it,layers,parameter("signatureConsent",false));true
+        }
+        return FlowOutcome(listOf("新增文字层" to "${layers.size}页","无需补字" to "${skipped}页","说明" to "已有文字区域保留，补充其余识别区域；请复核识别文字"),listOf(target),ocrReviewTaskId=spec.id,ocrReviewKeys=keys)
+    }
+
     private fun fields(raw: String) = when (parameter("batchKind", 0)) {
         0 -> com.localdoc.scanner.structure.InvoiceReview.fields(raw)
         1 -> ReceiptExtractor.fields(raw)

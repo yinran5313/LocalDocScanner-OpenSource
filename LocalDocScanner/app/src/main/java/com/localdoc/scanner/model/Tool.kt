@@ -17,6 +17,8 @@ val TOOL_ENTRIES: List<ToolEntry> = listOf(
     ToolEntry("pdf_split", "PDF拆分", FileKind.PDF),
     ToolEntry("pdf_compress", "PDF压缩", FileKind.PDF),
     ToolEntry("pdf_to_images", "PDF转图片", FileKind.PDF),
+    ToolEntry("pdf_text_layer", "PDF添加文字层", FileKind.PDF),
+    ToolEntry("workflows", "快捷处理方案", FileKind.ANY, allowMultiple = true),
     ToolEntry("pdf_text", "PDF提取文字", FileKind.PDF),
     ToolEntry("pdf_encrypt", "PDF加密码", FileKind.PDF),
     ToolEntry("pdf_office", "PDF编辑", FileKind.PDF),

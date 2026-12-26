@@ -10,6 +10,7 @@ import java.io.File
 
 /** Passwords live only in the opening call. Working copies require an explicit UI action. */
 class PdfReadSession private constructor(private val file: File, private val doc: PDDocument) : Closeable {
+    internal val sourceFile get()=file
     val pageCount: Int = doc.numberOfPages
     val encrypted: Boolean = doc.isEncrypted
     val signatureCount: Int = doc.signatureDictionaries.size
@@ -58,6 +59,25 @@ class PdfReadSession private constructor(private val file: File, private val doc
             doc.isAllSecurityToBeRemoved = previous
             temporary.delete()
         }
+    }
+    @Synchronized fun pageSelection(index:Int):PdfPageText {check(!closed);return extractPageText(doc,index)}
+    @Synchronized fun outline():List<Triple<String,Int,Int>> {
+        check(!closed)
+        val result=mutableListOf<Triple<String,Int,Int>>()
+        val visited=java.util.Collections.newSetFromMap(java.util.IdentityHashMap<com.tom_roush.pdfbox.cos.COSDictionary,Boolean>())
+        fun walk(node:com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineNode,depth:Int) {
+            if(depth>12 || result.size>=2000) return
+            var item=node.firstChild
+            while(item!=null && visited.add(item.cosObject) && result.size<2000) {
+                val current=item
+                val target=runCatching {current.findDestinationPage(doc)}.getOrNull()
+                val page=(0 until pageCount).firstOrNull {doc.getPage(it).cosObject===target?.cosObject}
+                if(page!=null) result+=Triple(current.title.orEmpty().ifBlank {"未命名章节"},page,depth)
+                walk(current,depth+1);item=current.nextSibling
+            }
+        }
+        doc.documentCatalog.documentOutline?.let {walk(it,0)}
+        return result
     }
     @Synchronized fun pageText(index: Int): String {
         check(!closed)

@@ -88,6 +88,8 @@ fun ToolScreen(
             "pdf_split" -> PdfSplitFlow(request, vm, onBack, onOpenDoc, modifier)
             "pdf_compress" -> PdfCompressFlow(request, vm, onBack, onOpenDoc, modifier)
             "pdf_to_images" -> PdfToImagesFlow(request, vm, onBack, onOpenDoc, modifier)
+            "workflows" -> WorkflowFlow(request, vm, onBack, onOpenDoc, modifier)
+            "pdf_text_layer" -> PdfTextLayerFlow(request, vm, onBack, onOpenDoc, modifier)
             "pdf_text" -> PdfTextFlow(request, vm, onBack, onOpenDoc, modifier)
             "pdf_encrypt" -> PdfEncryptFlow(request, vm, onBack, onOpenDoc, modifier)
             "pdf_office" -> PdfOfficeFlow(request, vm, onBack, onOpenDoc, modifier)

@@ -36,9 +36,10 @@ internal fun OcrReviewDialog(request:ToolRequest,job:String,keys:List<String>,on
     val key=keys.getOrNull(selected.coerceIn(0,keys.lastIndex.coerceAtLeast(0)))
     LaunchedEffect(job,key) {page=null;focus=null;error="";if(key!=null) try {page=withContext(Dispatchers.IO) {OcrReviewStore.load(context,job,key)}}
         catch(e:Exception) {if(e is CancellationException) throw e;error=e.message.orEmpty()}}
-    fun export() {if(busy) return;focusManager.clearFocus();keyboard?.hide();busy=true;val corrections=edits;val reviewed=confirmed
+    fun export(pdf:Boolean=false) {if(busy) return;focusManager.clearFocus();keyboard?.hide();busy=true;val corrections=edits;val reviewed=confirmed
         scope.launch {try {
             output=withContext(Dispatchers.IO) {
+                if(pdf) return@withContext ReviewPdfExport.export(context,job,keys,corrections)
                 val target=File(context.filesDir,"ocr-reviews/${UUID.randomUUID()}/校订文字.txt")
                 val text=keys.joinToString("\n\n") {ref ->
                     val source=OcrReviewStore.load(context,job,ref)
@@ -54,12 +55,12 @@ internal fun OcrReviewDialog(request:ToolRequest,job:String,keys:List<String>,on
             AdaptiveActions(listOf(DockAction("确认本页",{
                 focusManager.clearFocus();keyboard?.hide()
                 if(key!=null) {confirmed=(confirmed+key).distinct();val next=keys.indices.firstOrNull {it>selected && keys[it] !in confirmed};if(next!=null) selected=next}
-            },enabled=page!=null && !busy),DockAction("生成文字副本",::export,style=ActionStyle.OUTLINED,enabled=keys.isNotEmpty() && !busy)))
+            },enabled=page!=null && !busy),DockAction("导出TXT",{export()},style=ActionStyle.OUTLINED,enabled=keys.isNotEmpty() && !busy),DockAction("导出可搜索PDF",{export(true)},style=ActionStyle.OUTLINED,enabled=keys.isNotEmpty() && !busy)))
         }}) {padding ->
             val ready=output?.takeIf(File::isFile)
             if(ready!=null) Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 FilePreview(listOf(ready),"校订文字副本")
-                Text("已保存原有识别结果。此副本包含校订文字和逐页复核状态；已有PDF的文字层不变。",style=MaterialTheme.typography.bodySmall)
+                Text("已保存原有识别结果。TXT包含复核状态；PDF包含校订文字层。原文件与原识别回执保留。",style=MaterialTheme.typography.bodySmall)
                 ResultFileActions(ready)
                 TextButton({output=null}) {Text("继续校订")}
             } else Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {

@@ -2,6 +2,8 @@ package com.localdoc.scanner.ui.home
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -54,11 +56,11 @@ private val TOOL_GROUPS = listOf(
     ToolGroup(
         "pdf",
         "PDF 处理",
-        listOf("pdf_office", "pdf_pages", "sign_library", "pdf_sign", "pdf_merge", "pdf_split", "pdf_compress", "pdf_to_images", "pdf_long", "pdf_enhance", "pdf_text", "pdf_encrypt", "pdf_compare")
+        listOf("pdf_text_layer", "pdf_office", "pdf_pages", "sign_library", "pdf_sign", "pdf_merge", "pdf_split", "pdf_compress", "pdf_to_images", "pdf_long", "pdf_enhance", "pdf_text", "pdf_encrypt", "pdf_compare")
     ),
     ToolGroup("recognize", "识别与提取", listOf("ocr", "formula", "translate", "structured_markdown", "card", "card_wallet", "barcode_live", "barcode", "qr_create")),
     ToolGroup("structure", "票据与表格", listOf("batch_extract", "table_xlsx")),
-    ToolGroup("files", "文件管理", listOf("zip_import", "semantic_search"))
+    ToolGroup("files", "文件管理", listOf("workflows", "zip_import", "semantic_search"))
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -85,7 +87,14 @@ fun ToolGrid(onToolClick: (ToolEntry) -> Unit, modifier: Modifier = Modifier) {
                 Icon(painterResource(if (expanded) R.drawable.ic_expand_more else R.drawable.ic_chevron_right), if (expanded) "收起" else "展开", Modifier.size(24.dp))
             }
             AnimatedVisibility(visible = expanded) {
-                CompactToolRows(tools = tools, onToolClick = onToolClick)
+                // AnimatedVisibility stacks its direct children; keep each entry in a real row.
+                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    val explained=tools.filter {it.id in setOf("pdf_sign","batch_extract","table_xlsx","pdf_text_layer","workflows","structured_markdown","formula")}
+                    val leading=if(group.id=="pdf") explained else emptyList()
+                    leading.forEach {tool -> ExplainedToolRow(tool) {onToolClick(tool)}}
+                    CompactToolRows(tools = tools-explained.toSet(), onToolClick = onToolClick)
+                    (explained-leading.toSet()).forEach {tool -> ExplainedToolRow(tool) {onToolClick(tool)}}
+                }
             }
         }
     }
@@ -127,7 +136,7 @@ private fun ToolCard(tool: ToolEntry, modifier: Modifier = Modifier, onClick: ()
         Text(shortToolLabel(tool), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
     if (help) AlertDialog(onDismissRequest = { help = false }, title = { Text(tool.label) },
-        text = { Text(toolHelp(tool)) }, confirmButton = { TextButton({ help = false; onClick() }) { Text("开始") } },
+        text = { Text(toolHelp(tool),modifier=Modifier.verticalScroll(rememberScrollState())) }, confirmButton = { TextButton({ help = false; onClick() }) { Text("开始") } },
         dismissButton = { TextButton({ help = false }) { Text("关闭") } })
 }
 
@@ -149,7 +158,7 @@ internal fun toolIcon(id: String): Int = when (id) {
     "pdf_split" -> R.drawable.ic_tool_content_cut
     "pdf_compress" -> R.drawable.ic_tool_compress
     "pdf_to_images" -> R.drawable.ic_tool_imagesmode
-    "pdf_text" -> R.drawable.ic_tool_text_snippet
+    "pdf_text", "pdf_text_layer" -> R.drawable.ic_tool_text_snippet
     "pdf_encrypt" -> R.drawable.ic_tool_lock
     "pdf_office" -> R.drawable.ic_tool_edit
     "batch_extract" -> R.drawable.ic_tool_receipt
@@ -179,4 +188,20 @@ internal fun toolIcon(id: String): Int = when (id) {
     "barcode" -> R.drawable.ic_tool_qr_code_scanner
     "long_image" -> R.drawable.ic_tool_view_day
     else -> R.drawable.ic_tool_tune
+}
+
+@Composable
+private fun ExplainedToolRow(tool:ToolEntry,onClick:()->Unit) {
+    var help by androidx.compose.runtime.remember {mutableStateOf(false)}
+    Card(onClick=onClick,modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            AppIcon(toolIcon(tool.id),tool.label,Modifier.size(28.dp))
+            Column(Modifier.weight(1f)) {
+                Text(tool.label,style=MaterialTheme.typography.titleSmall)
+                Text(com.localdoc.scanner.model.toolGuidance(tool).purpose,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton({help=true}) {Text("用法")}
+        }
+    }
+    if(help) AlertDialog(onDismissRequest={help=false},title={Text(tool.label)},text={Text(toolHelp(tool),modifier=Modifier.verticalScroll(rememberScrollState()))},confirmButton={TextButton({help=false;onClick()}) {Text("选择文件开始")}},dismissButton={TextButton({help=false}) {Text("关闭")}})
 }

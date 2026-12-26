@@ -60,7 +60,7 @@ class V52ReviewFlowsTest {
             compose.onNodeWithText("第1行").performTextReplacement("TEST 41.00")
             compose.onNodeWithTag("source-review").assertIsDisplayed()
             compose.onNodeWithText("确认本页").performClick()
-            compose.onNodeWithText("生成文字副本").performClick()
+            compose.onNodeWithText("导出TXT").performClick()
             compose.waitUntil(10000) {compose.onAllNodesWithText("校订文字.txt").fetchSemanticsNodes().isNotEmpty()}
             val output=File(app.filesDir,"ocr-reviews").listFiles()!!.maxBy {it.lastModified()}
             val text=File(output,"校订文字.txt").readText()

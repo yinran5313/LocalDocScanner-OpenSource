@@ -13,6 +13,7 @@ data class SearchHit(val key: String, val name: String, val path: String, val sn
 
 /** Android SQLite FTS4 provides an offline index; LIKE also supports Chinese substrings. */
 class FullTextIndex(context: Context) : SQLiteOpenHelper(context.applicationContext, "fulltext_v44.db", null, 2) {
+    init { com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context.applicationContext) }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE VIRTUAL TABLE content_index USING fts4(item_key, name, path, body, notindexed=item_key, notindexed=path)")
         metadata(db)

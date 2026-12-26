@@ -1,8 +1,10 @@
-# 拾页 V5.2.0
+# 拾页 V5.2.2
 
-手机本地扫描、PDF处理、medium OCR、Office新建/编辑和可选模型工具。修复收据抽取、XLSX范围、续跑竞态、PDF搜索退页及五列表格恢复，改善大画布、底部工具、原图联动校订、批量范围和文件结果入口。
+拾页是一款在 Android 手机上处理文档的应用，支持拍照扫描、本地 OCR、PDF 批注，以及 Word、Excel 和 PowerPoint 文件的新建与编辑。
 
-版本5.2.0 / code21，Android8.0+、ARM64。开发及非实拍验证完成，实拍未验；手机已覆盖升级，完整真机回归仍待执行。范围与源码入口见 [V5.2.0说明](LocalDocScanner/docs/V5.2.0_PROGRESS.md)，[检查结果](LocalDocScanner/docs/V5.2.0_TEST_RESULTS.json)，[公开资料检查](LocalDocScanner/docs/V5.2.0_PRIVACY.md)。
+**给扫描 PDF 加上可复制的文字**　打开「工具 → PDF 处理 → PDF 添加文字层」，选好文件和页码，处理后复核并保存副本。即使原文件已经有可复制的页码或标题，拾页也会继续识别扫描正文。
+
+本版为 5.2.2（版本号 24），支持 Android 8.0 及以上的 ARM64 设备。[更新内容与验证范围](LocalDocScanner/docs/V5.2.2.md) 包括阅读选字、书签、OCR 校订、常用方案和文字层修复。
 
 ## 构建
 
